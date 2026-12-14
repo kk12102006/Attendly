@@ -1,76 +1,194 @@
-# Student Attendance Manager
+# Attendly — Student Attendance & Task Manager
 
-A browser-based Flask application for student accounts, a private dashboard, subject management, weekly timetable management, and daily attendance. Subjects can be registered, edited, and deleted by their owner; scheduled class totals are entered manually.
+Attendly is a Flask web application that helps students manage their subjects, weekly class timetable, attendance, academic tasks, and progress reports in one place. Attendance and task reminders can also be sent by email at times chosen by each student.
+
+The application uses individual student accounts and a local SQLite database. It is designed to run locally or be deployed with a production WSGI server and a separately managed notification scheduler.
+
+## Features
+
+### Student accounts and dashboard
+
+- Register and sign in with a university seat number (USN) or email address.
+- View a private dashboard with student details, attendance summary, subjects, remaining tasks, and notification settings.
+- Passwords are stored as hashes; forms are protected with CSRF tokens.
+
+### Subjects and timetable
+
+- Create, edit, and remove subjects.
+- Set the scheduled class count and minimum attendance percentage for each subject.
+- Build a weekly timetable with manual class entry or PDF import.
+- Edit and remove timetable slots, or replace the saved timetable.
+- Timetable entries are checked for invalid times and overlapping classes.
+- PDF entries are shown in a review screen before saving, where days, times, periods, and subject mappings can be corrected.
+- Timetable PDF uploads are limited to 5 MB.
+
+### Attendance tracking
+
+- Mark attendance for a scheduled class on today’s or a past date as **Present**, **Absent**, or **No class**.
+- Review attendance history and correct previously saved records.
+- View attendance summaries and absence limits for each subject.
+- Future attendance dates are not accepted, and Present/Absent records cannot exceed the subject’s configured scheduled class count.
+
+**How attendance is calculated:** Present and Absent records count as completed classes. No class records are displayed separately and excluded from the attendance percentage. A subject’s percentage is `Present / (Present + Absent) × 100`. The maximum permitted absences are `floor(scheduled classes × (100 − minimum attendance %) / 100)`. The overview and reports warn when no permitted absences remain and show a shortage warning when the limit is exceeded.
+
+### Tasks and reminders
+
+- Create academic or personal tasks with a title, deadline, optional description, and optional subject.
+- Edit, delete, complete, and reopen tasks.
+- View tasks grouped as overdue, pending, or completed.
+- See pending tasks on the dashboard beginning seven days before their deadline; overdue tasks remain visible until completed.
+- Opt in to daily task reminder emails.
+
+### Reports and analytics
+
+- Review overall and subject-level attendance summaries, alerts, and charts.
+- Explore monthly attendance reports and date-wise attendance records.
+- Filter reports by subject, date range, month, year, and attendance status where applicable.
+- Download overall or subject-level reports as PDF or Excel workbooks.
+
+### Email notifications
+
+- Enable attendance and task notifications independently and choose a separate daily time for each.
+- Attendance reminders identify subjects scheduled for that day with two or fewer permitted absences remaining.
+- Task reminders combine pending tasks due within the next seven days, including overdue tasks.
+- The scheduler checks for due notifications once per minute in the configured timezone. Notification preferences are disabled by default.
+- Email is optional; the application can be used without SMTP configuration.
+
+## Technology
+
+- **Backend:** Python, Flask, Werkzeug, Flask-WTF
+- **Database:** SQLite
+- **Reports:** Matplotlib, ReportLab, openpyxl
+- **Timetable PDF processing:** PyMuPDF and Pillow; Tesseract OCR for scanned PDFs
+- **Notifications:** APScheduler, SMTP with TLS, filelock
+- **Frontend:** Jinja templates, Bootstrap 5.3, custom CSS and JavaScript
+
+Bootstrap is loaded from a CDN, so the browser needs internet access to load the framework styles and scripts.
 
 ## Requirements
 
 - Python 3.10 or newer
-- Packages listed in `requirements.txt`
-- Tesseract OCR (required only for scanned/image-based timetable PDFs)
+- Packages in `requirements.txt`
+- Tesseract OCR only if you need to import scanned or image-based timetable PDFs
+
+Text-based timetable PDFs do not require Tesseract. Scanned PDFs are processed locally with Tesseract; uploaded document images are not sent to an external OCR service. PDF extraction is an estimate, so review and correct the preview before saving.
 
 ## Run locally
 
-From the `StudentAttendanceManager` directory:
+Run these commands from the `StudentAttendanceManager` project directory.
+
+### Windows PowerShell
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Copy-Item .env.example .env
+python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open [http://127.0.0.1:5000](http://127.0.0.1:5000). The SQLite database and tables are initialized automatically in `attendance.db`. Existing student accounts are preserved during initialization.
+### macOS or Linux
 
-### Email notifications
-
-The app loads `.env` from the project directory. Set `SMTP_EMAIL` to the Gmail account used to send notifications and `SMTP_APP_PASSWORD` to a Google App Password (not the Gmail sign-in password). Google requires 2-Step Verification before an App Password can be created. Keep `.env` private; it is excluded by `.gitignore`. `SMTP_HOST`, `SMTP_PORT`, and `NOTIFICATION_TIMEZONE` default to `smtp.gmail.com`, `587`, and `Asia/Kolkata`.
-
-Signed-in students can enable attendance and task notifications independently from **Notification Preferences** on the dashboard and select separate 24-hour times. Preferences default to disabled to avoid sending email before a student opts in. Notifications go to the email address already on the student's account.
-
-At the configured task-notification time, one email bundles all pending task reminders due within seven days, including tasks due today or overdue. Deadlines from yesterday through tomorrow are labeled **Yesterday**, **Today**, or **Tomorrow**; other deadlines show their date.
-
-`python app.py` starts the web app and its single-instance scheduler for local use. In production, run one persistent scheduler process alongside the web workers with `python notification_scheduler.py`; web workers do not each start their own scheduler. The scheduler checks preferences every minute and uses SQLite uniqueness constraints to prevent repeat sends. Keep the scheduler process running under a service manager (for example, systemd, a Windows service, or a process supervisor). Platforms that suspend background processes need a separate always-on worker or scheduled-job service.
-
-Email failures are recorded in `notification_logs` and are not retried during the same calendar day; the next scheduled day can try again. If the scheduler starts after a student's configured time, that day's unsent notification is picked up on its next check. Without valid SMTP settings, email attempts are logged as failed. Use a test account or controlled test addresses to verify delivery; the automated tests mock SMTP and do not send real email.
-
-### Scanned timetable PDFs
-
-Text-based PDFs are read directly. Scanned/image-based PDFs use Tesseract OCR locally; document images are not sent to an external service. On Windows, install [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki), then reopen the terminal so its `tesseract` command is available on `PATH`. If it is installed elsewhere, set its executable path before starting the app:
-
-```powershell
-$env:TESSERACT_CMD = "C:\Program Files\Tesseract-OCR\tesseract.exe"
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 python app.py
 ```
 
-The default OCR language is English; set `TESSERACT_LANG` to a language code installed with Tesseract if needed.
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000) and create an account. The application initializes its tables in `attendance.db` on startup. The built-in Flask server is for local development; use a production WSGI server when deploying.
 
-OCR results are estimates. Review and correct every extracted entry on the preview page before saving. Complex timetable layouts, low-resolution scans, and handwriting may not be recognized accurately.
+## Configuration
 
-### Daily attendance
+The app loads an optional `.env` file from the project directory. Create one if you want to configure a stable session key, email notifications, or OCR. For example:
 
-Open **Attendance** while signed in to mark each period from your saved weekly timetable. Select a past or current date, choose Present, Absent, or No class for every period, and save. No class is stored separately and does not count toward completed attendance. The manually entered total scheduled classes remains unchanged; Present and Absent records are blocked once that total is reached. Use **Attendance history** to review and correct saved records.
+```dotenv
+SECRET_KEY=replace_with_a_long_random_value
 
-Choose **Attendance overview** from the Attendance menu to view subject-wise present, absent, completed and no-class counts, attendance percentage, and allowed/remaining absences. These values are recalculated from saved attendance records whenever the overview loads. Reaching the absence limit displays an absent-deadline warning; exceeding it displays an attendance-shortage warning as well.
+# Optional: enable email notifications
+SMTP_EMAIL=your-sender@gmail.com
+SMTP_APP_PASSWORD=your-google-app-password
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+NOTIFICATION_TIMEZONE=Asia/Kolkata
 
-### Reports
+# Optional: scanned timetable PDFs
+TESSERACT_LANG=eng
+# TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+```
 
-Open **Reports** to view overall and subject-wise attendance charts, summaries, and alerts. Monthly and date-wise reports can be filtered by subject and attendance status; date-wise reports also accept a date range. Each report is limited to the signed-in student's records. Download an overall PDF or Excel workbook from the reports page, or download a subject-specific PDF or workbook from that subject's report.
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `SECRET_KEY` | Signs Flask session cookies. Set a stable, private value for deployments. | Random value generated at app startup |
+| `SMTP_EMAIL` | Sender email address for notifications. | Empty (email not configured) |
+| `SMTP_APP_PASSWORD` | SMTP account password or provider app password. | Empty |
+| `SMTP_HOST` | SMTP server hostname. | `smtp.gmail.com` |
+| `SMTP_PORT` | SMTP server port; delivery uses STARTTLS. | `587` |
+| `NOTIFICATION_TIMEZONE` | Timezone used for notification schedules. | `Asia/Kolkata` |
+| `TESSERACT_CMD` | Tesseract executable path, if it is not available on `PATH`. | `tesseract` from `PATH` |
+| `TESSERACT_LANG` | Installed Tesseract language code for OCR. | `eng` |
 
-### Tasks and deadline reminders
+Keep `.env` private and never commit credentials. For Gmail, use a Google App Password rather than your account sign-in password; Google requires 2-Step Verification to create one. If `SECRET_KEY` is not set, a new value is generated at startup and existing browser sessions will no longer be valid after a restart.
 
-Open **Tasks** to create and manage academic or personal tasks. Tasks can optionally be linked to one of your subjects; task records are private to the signed-in student. Pending tasks appear in the dashboard's **REMAINING TASKS** section starting seven days before their deadline and remain visible there until completed, including after becoming overdue. The task page separates overdue, pending, and completed tasks. Completing a task records its completion time; reopening it clears that time.
+### Configure Tesseract on Windows
 
-Run the automated test suite with:
+Install Tesseract OCR and make sure its executable is available on `PATH`, or set `TESSERACT_CMD` in `.env`, for example:
 
-```powershell
+```dotenv
+TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+```
+
+Restart the terminal after changing `PATH`. Set `TESSERACT_LANG` to a language code installed with Tesseract when English is not appropriate.
+
+## Run the notification scheduler
+
+Running `python app.py` starts the web application and its single-instance background scheduler for local use. For a production deployment, run one persistent scheduler process alongside the web workers:
+
+```bash
+python notification_scheduler.py
+```
+
+Keep this process running under a service manager or process supervisor. The scheduler uses a database-specific lock so multiple web workers do not run duplicate schedulers. Platforms that suspend background processes need a separate always-on worker or scheduled-job service.
+
+Notification delivery failures are logged in the database and are not retried again on the same calendar day. When SMTP is not configured or delivery fails, the web application remains available, but the email will not be sent.
+
+## Run tests
+
+The project uses Python’s built-in `unittest` runner:
+
+```bash
 python -m unittest discover -s tests -v
 ```
 
-Notification tests can be run separately with:
+Run only the notification tests with:
 
-```powershell
+```bash
 python -m unittest discover -s tests -p "test_notifications.py" -v
 ```
 
-Set a stable secret key in your environment before deployment. For example, generate one with `python -c "import secrets; print(secrets.token_hex(32))"` and set the `SECRET_KEY` environment variable. If not set, the app generates a key for the current process, so active sessions will be invalidated when the app restarts.
+Notification tests mock SMTP and do not send real email.
+
+## Project structure
+
+```text
+StudentAttendanceManager/
+├── app.py                         # Flask app factory and local entry point
+├── config.py                      # Application and environment configuration
+├── notification_scheduler.py      # Standalone scheduler process
+├── database/
+│   └── db_connection.py           # SQLite connection and schema initialization
+├── routes/                        # Authentication and application routes
+├── services/                      # Attendance, tasks, reports, PDF and email logic
+├── templates/                     # Jinja pages
+├── static/                        # CSS and JavaScript
+├── tests/                          # unittest test suite
+├── uploads/timetables/            # Uploaded timetable PDFs
+├── requirements.txt
+└── attendance.db                  # Local SQLite database
+```
+
+## Data and deployment notes
+
+- Student records, timetable entries, attendance, tasks, and notification logs are stored in SQLite. Back up `attendance.db` before moving or replacing the database.
+- Uploaded timetable PDFs are stored under `uploads/timetables/`.
+- Use a stable `SECRET_KEY`, HTTPS, and production-appropriate cookie settings when deploying. Do not expose the Flask development server directly to the internet.
+- Configure and supervise exactly one notification scheduler for the application database.

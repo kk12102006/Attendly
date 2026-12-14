@@ -1,4 +1,4 @@
-# Student Attendance Manager
+# Smart Student Attendance and Task Manager
 
 A browser-based Flask application for student accounts, a private dashboard, subject management, weekly timetable management, and daily attendance. Subjects can be registered, edited, and deleted by their owner; scheduled class totals are entered manually.
 
